@@ -22,10 +22,10 @@ public class LimpiezaProfilaxis extends Atencion {
     private int cantidadCuadrantes;
     private boolean aplicaFluor;
 
-    public LimpiezaProfilaxis(String codigo, Paciente paciente, LocalDate fechaAtencion,
+    public LimpiezaProfilaxis(int id, Paciente paciente, LocalDate fechaAtencion,
                               String profesional, String estado,
                               int cantidadCuadrantes, boolean aplicaFluor) {
-        super(codigo, paciente, fechaAtencion, profesional, estado);
+        super(id, paciente, fechaAtencion, profesional, estado);
         setCantidadCuadrantes(cantidadCuadrantes);
         this.aplicaFluor = aplicaFluor;
     }

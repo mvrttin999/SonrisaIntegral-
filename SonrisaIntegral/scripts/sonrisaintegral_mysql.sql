@@ -1,8 +1,8 @@
 -- =====================================================================
--- Sonrisa Integral - Base de datos (MySQL 8)
+-- Sonrisa Integral - Base de datos (MariaDB de XAMPP / MySQL)
 -- Clínica Odontológica Sonrisa Integral
 -- Crea la base de datos sonrisaintegral, sus tablas y los datos iniciales.
--- Ejecuta el script completo en MySQL Workbench o en la consola.
+-- Ejecuta el script completo en phpMyAdmin (pestaña SQL) o en la consola.
 -- =====================================================================
 
 SET NAMES utf8mb4;
@@ -48,13 +48,20 @@ CREATE TABLE estado_atencion (
 -- ---------------------------------------------------------------------
 -- Atenciones odontológicas.
 -- Una sola tabla guarda toda la jerarquía (single table inheritance):
---   comunes: codigo, fecha_atencion, profesional, id_estado, rut_paciente
+--   comunes: id_atencion, fecha_atencion, profesional, id_estado, rut_paciente
 --   Limpieza: cuadrantes, aplica_fluor (NULL en Endodoncia)
 --   Endodoncia: conductos, radiografia_periapical (NULL en Limpieza)
 -- id_tipo es el discriminador que indica qué subclase crear al leer.
+--
+-- id_atencion es AUTO_INCREMENT: la base de datos lo genera al insertar.
+-- La aplicación lo muestra con el formato del código de atención: ODO- y
+-- cuatro dígitos (id 1024 -> ODO-1024), por eso su valor debe estar entre
+-- 1 y 9999. MariaDB/MySQL no permiten CHECK sobre una columna AUTO_INCREMENT,
+-- así que ese rango lo valida Java (Atencion.setId y AtencionJdbcDAO).
+-- El id solo se modifica desde la opción Editar de la aplicación.
 -- ---------------------------------------------------------------------
 CREATE TABLE atencion (
-    codigo                  VARCHAR(8)   NOT NULL,
+    id_atencion             INT UNSIGNED NOT NULL AUTO_INCREMENT,
     rut_paciente            VARCHAR(12)  NOT NULL,
     id_tipo                 INT          NOT NULL,
     fecha_atencion          DATE         NOT NULL,
@@ -64,14 +71,13 @@ CREATE TABLE atencion (
     aplica_fluor            BOOLEAN      NULL,
     conductos               INT          NULL,
     radiografia_periapical  BOOLEAN      NULL,
-    CONSTRAINT pk_atencion PRIMARY KEY (codigo),
+    CONSTRAINT pk_atencion PRIMARY KEY (id_atencion),
     CONSTRAINT fk_atencion_paciente FOREIGN KEY (rut_paciente)
         REFERENCES paciente (rut),
     CONSTRAINT fk_atencion_tipo FOREIGN KEY (id_tipo)
         REFERENCES tipo_atencion (id_tipo),
     CONSTRAINT fk_atencion_estado FOREIGN KEY (id_estado)
         REFERENCES estado_atencion (id_estado),
-    CONSTRAINT ck_atencion_codigo CHECK (codigo REGEXP '^ODO-[0-9]{4}$'),
     CONSTRAINT ck_atencion_cuadrantes CHECK (cuadrantes IS NULL OR cuadrantes BETWEEN 1 AND 4),
     CONSTRAINT ck_atencion_conductos CHECK (conductos IS NULL OR conductos BETWEEN 1 AND 6),
     -- Los datos propios deben corresponder al tipo de atención.
@@ -82,7 +88,7 @@ CREATE TABLE atencion (
         (id_tipo = 2 AND conductos IS NOT NULL AND radiografia_periapical IS NOT NULL
             AND cuadrantes IS NULL AND aplica_fluor IS NULL)
     )
-);
+) AUTO_INCREMENT = 1000;
 
 -- ---------------------------------------------------------------------
 -- Datos iniciales de los catálogos.
@@ -111,6 +117,9 @@ INSERT INTO paciente (rut, nombre_completo, telefono)
 
 -- ---------------------------------------------------------------------
 -- Atenciones de ejemplo.
+-- Se indica el id explícitamente para conservar los códigos de ejemplo;
+-- las atenciones nuevas registradas desde la aplicación omiten id_atencion
+-- y la base de datos asigna el siguiente valor (5200 con estos datos).
 -- Limpieza: $28.000 por cuadrante + $6.000 si aplica flúor.
 -- Endodoncia: $55.000 + $18.000 por conducto + $12.000 si hay radiografía.
 -- ODO-1024: 3 cuadrantes + flúor          = $90.000
@@ -119,23 +128,23 @@ INSERT INTO paciente (rut, nombre_completo, telefono)
 -- ODO-4102: 4 conductos                    = $127.000
 -- ODO-5199: 2 cuadrantes                   = $56.000
 -- ---------------------------------------------------------------------
-INSERT INTO atencion (codigo, rut_paciente, id_tipo, fecha_atencion, profesional,
+INSERT INTO atencion (id_atencion, rut_paciente, id_tipo, fecha_atencion, profesional,
                       id_estado, cuadrantes, aplica_fluor, conductos, radiografia_periapical)
-    VALUES ('ODO-1024', '12345678-9', 1, '2026-11-10', 'Dra. Camila Rojas',
+    VALUES (1024, '12345678-9', 1, '2026-11-10', 'Dra. Camila Rojas',
             3, 3, TRUE, NULL, NULL);
-INSERT INTO atencion (codigo, rut_paciente, id_tipo, fecha_atencion, profesional,
+INSERT INTO atencion (id_atencion, rut_paciente, id_tipo, fecha_atencion, profesional,
                       id_estado, cuadrantes, aplica_fluor, conductos, radiografia_periapical)
-    VALUES ('ODO-2058', '9876543-K', 2, '2026-11-12', 'Dr. Felipe Herrera',
+    VALUES (2058, '9876543-K', 2, '2026-11-12', 'Dr. Felipe Herrera',
             2, NULL, NULL, 2, TRUE);
-INSERT INTO atencion (codigo, rut_paciente, id_tipo, fecha_atencion, profesional,
+INSERT INTO atencion (id_atencion, rut_paciente, id_tipo, fecha_atencion, profesional,
                       id_estado, cuadrantes, aplica_fluor, conductos, radiografia_periapical)
-    VALUES ('ODO-3071', '15678901-2', 1, '2026-12-01', 'Dra. Camila Rojas',
+    VALUES (3071, '15678901-2', 1, '2026-12-01', 'Dra. Camila Rojas',
             1, 1, FALSE, NULL, NULL);
-INSERT INTO atencion (codigo, rut_paciente, id_tipo, fecha_atencion, profesional,
+INSERT INTO atencion (id_atencion, rut_paciente, id_tipo, fecha_atencion, profesional,
                       id_estado, cuadrantes, aplica_fluor, conductos, radiografia_periapical)
-    VALUES ('ODO-4102', '13456789-0', 2, '2026-10-05', 'Dr. Felipe Herrera',
+    VALUES (4102, '13456789-0', 2, '2026-10-05', 'Dr. Felipe Herrera',
             4, NULL, NULL, 4, FALSE);
-INSERT INTO atencion (codigo, rut_paciente, id_tipo, fecha_atencion, profesional,
+INSERT INTO atencion (id_atencion, rut_paciente, id_tipo, fecha_atencion, profesional,
                       id_estado, cuadrantes, aplica_fluor, conductos, radiografia_periapical)
-    VALUES ('ODO-5199', '10234567-8', 1, '2026-11-20', 'Dra. Paula Méndez',
+    VALUES (5199, '10234567-8', 1, '2026-11-20', 'Dra. Paula Méndez',
             3, 2, FALSE, NULL, NULL);

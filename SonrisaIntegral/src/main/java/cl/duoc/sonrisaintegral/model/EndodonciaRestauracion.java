@@ -24,10 +24,10 @@ public class EndodonciaRestauracion extends Atencion {
     private int cantidadConductos;
     private boolean requiereRadiografia;
 
-    public EndodonciaRestauracion(String codigo, Paciente paciente, LocalDate fechaAtencion,
+    public EndodonciaRestauracion(int id, Paciente paciente, LocalDate fechaAtencion,
                                   String profesional, String estado,
                                   int cantidadConductos, boolean requiereRadiografia) {
-        super(codigo, paciente, fechaAtencion, profesional, estado);
+        super(id, paciente, fechaAtencion, profesional, estado);
         setCantidadConductos(cantidadConductos);
         this.requiereRadiografia = requiereRadiografia;
     }

@@ -42,7 +42,6 @@ public class MainController {
 
     @FXML private ComboBox<Paciente> cbPaciente;
     @FXML private ComboBox<String> cbTipo;
-    @FXML private TextField txtCodigo;
     @FXML private TextField txtFecha;
     @FXML private TextField txtProfesional;
     @FXML private ComboBox<String> cbEstado;
@@ -135,10 +134,10 @@ public class MainController {
                 dao.insertar(atencion);
                 cargarTabla();
                 limpiarFormulario();
-                mostrarExito(describir(atencion) + " registrada correctamente. "
+                mostrarExito("Atención (" + atencion.getTipoAtencion() + ") registrada correctamente. "
                         + detalleCosto(atencion));
             } else {
-                dao.actualizar(atencion);
+                dao.actualizar(atencionEnEdicion.getId(), atencion);
                 cargarTabla();
                 limpiarFormulario();
                 mostrarExito(describir(atencion) + " actualizada correctamente. "
@@ -161,8 +160,6 @@ public class MainController {
         seleccionarPaciente(seleccionada.getPaciente().getRut());
         cbTipo.setValue(seleccionada.getTipoAtencion());
         cbTipo.setDisable(true); // Un objeto no cambia de clase: el tipo queda fijo.
-        txtCodigo.setText(seleccionada.getCodigo());
-        txtCodigo.setDisable(true); // El código es el identificador único.
         txtFecha.setText(seleccionada.getFechaAtencion().format(FORMATO_FECHA));
         txtProfesional.setText(seleccionada.getProfesional());
         cbEstado.setValue(seleccionada.getEstado());
@@ -197,9 +194,9 @@ public class MainController {
             return;
         }
         try {
-            dao.eliminar(seleccionada.getCodigo());
+            dao.eliminar(seleccionada.getId());
             if (atencionEnEdicion != null
-                    && atencionEnEdicion.getCodigo().equals(seleccionada.getCodigo())) {
+                    && atencionEnEdicion.getId() == seleccionada.getId()) {
                 limpiarFormulario();
             }
             cargarTabla();
@@ -261,6 +258,11 @@ public class MainController {
         if (tipo == null) {
             throw new IllegalArgumentException("Selecciona el tipo de atención.");
         }
+        // Al registrar, el id lo genera la base de datos (AUTO_INCREMENT);
+        // al editar, se conserva el id interno de la atención seleccionada.
+        int id = atencionEnEdicion == null
+                ? Atencion.ID_SIN_ASIGNAR
+                : atencionEnEdicion.getId();
         LocalDate fecha = leerFecha(txtFecha.getText());
         String estado = cbEstado.getValue();
         if (estado == null) {
@@ -271,7 +273,7 @@ public class MainController {
             int cuadrantes = leerEntero(txtCuadrantes.getText(),
                     "La cantidad de cuadrantes debe ser un número entero entre 1 y 4.");
             return new LimpiezaProfilaxis(
-                    txtCodigo.getText(),
+                    id,
                     paciente,
                     fecha,
                     txtProfesional.getText(),
@@ -283,7 +285,7 @@ public class MainController {
         int conductos = leerEntero(txtConductos.getText(),
                 "La cantidad de conductos debe ser un número entero entre 1 y 6.");
         return new EndodonciaRestauracion(
-                txtCodigo.getText(),
+                id,
                 paciente,
                 fecha,
                 txtProfesional.getText(),
@@ -323,8 +325,6 @@ public class MainController {
         cbPaciente.setValue(null);
         cbTipo.setDisable(false);
         cbTipo.setValue(null);
-        txtCodigo.setDisable(false);
-        txtCodigo.clear();
         txtFecha.clear();
         txtProfesional.clear();
         cbEstado.setValue(null);

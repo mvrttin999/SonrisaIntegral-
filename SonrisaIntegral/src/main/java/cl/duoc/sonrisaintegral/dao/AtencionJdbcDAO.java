@@ -11,6 +11,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.SQLIntegrityConstraintViolationException;
+import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,6 +24,9 @@ import java.util.List;
  * columnas propias de Limpieza o de Endodoncia quedan en {@code NULL} cuando no
  * corresponden. La columna {@code id_tipo} es el discriminador que permite saber
  * qué subclase crear al leer.
+ * <p>
+ * La clave primaria {@code id_atencion} es AUTO_INCREMENT: al insertar no se
+ * envía y se recupera la clave generada. Solo la actualización permite cambiarla.
  */
 public class AtencionJdbcDAO implements AtencionDAO {
 
@@ -39,11 +43,11 @@ public class AtencionJdbcDAO implements AtencionDAO {
     private static final int MAX_ENDODONCIAS_NO_CERRADAS = 8;
 
     private static final String SQL_SELECT =
-            "SELECT a.codigo, a.fecha_atencion, a.profesional, a.id_tipo, a.id_estado, "
+            "SELECT a.id_atencion, a.fecha_atencion, a.profesional, a.id_tipo, a.id_estado, "
             + "a.cuadrantes, a.aplica_fluor, a.conductos, a.radiografia_periapical, "
             + "p.rut, p.nombre_completo, p.telefono "
             + "FROM atencion a JOIN paciente p ON p.rut = a.rut_paciente "
-            + "ORDER BY a.codigo";
+            + "ORDER BY a.id_atencion";
 
     private static final String SQL_SELECT_PACIENTES =
             "SELECT rut, nombre_completo, telefono FROM paciente ORDER BY nombre_completo";
@@ -52,17 +56,20 @@ public class AtencionJdbcDAO implements AtencionDAO {
             "INSERT INTO paciente (rut, nombre_completo, telefono) VALUES (?, ?, ?)";
 
     private static final String SQL_INSERT =
-            "INSERT INTO atencion (codigo, rut_paciente, id_tipo, fecha_atencion, profesional, "
+            "INSERT INTO atencion (rut_paciente, id_tipo, fecha_atencion, profesional, "
             + "id_estado, cuadrantes, aplica_fluor, conductos, radiografia_periapical) "
-            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
     private static final String SQL_UPDATE =
-            "UPDATE atencion SET codigo = ?, rut_paciente = ?, id_tipo = ?, fecha_atencion = ?, "
+            "UPDATE atencion SET rut_paciente = ?, id_tipo = ?, fecha_atencion = ?, "
             + "profesional = ?, id_estado = ?, cuadrantes = ?, aplica_fluor = ?, conductos = ?, "
-            + "radiografia_periapical = ? WHERE codigo = ?";
+            + "radiografia_periapical = ?, id_atencion = ? WHERE id_atencion = ?";
 
     private static final String SQL_DELETE =
-            "DELETE FROM atencion WHERE codigo = ?";
+            "DELETE FROM atencion WHERE id_atencion = ?";
+
+    private static final String SQL_EXISTE_ID =
+            "SELECT COUNT(*) FROM atencion WHERE id_atencion = ?";
 
     private static final String SQL_CONTAR_PACIENTE =
             "SELECT COUNT(*) FROM atencion WHERE rut_paciente = ?";
@@ -120,37 +127,62 @@ public class AtencionJdbcDAO implements AtencionDAO {
     }
 
     @Override
-    public void insertar(Atencion atencion) throws PersistenciaException {        try (Connection conexion = ConexionBD.getConnection()) {
-            validarCapacidad(conexion, atencion, false);
-            try (PreparedStatement ps = conexion.prepareStatement(SQL_INSERT)) {
+    public void insertar(Atencion atencion) throws PersistenciaException {
+        try (Connection conexion = ConexionBD.getConnection()) {
+            validarCapacidad(conexion, atencion, Atencion.ID_SIN_ASIGNAR);
+            // Transacción: si la base de datos entrega un id fuera del rango
+            // ODO-0001..ODO-9999 se deshace la inserción.
+            conexion.setAutoCommit(false);
+            try (PreparedStatement ps = conexion.prepareStatement(SQL_INSERT,
+                    Statement.RETURN_GENERATED_KEYS)) {
                 asignarParametros(ps, atencion);
                 ps.executeUpdate();
+                int idGenerado = leerIdGenerado(ps);
+                if (idGenerado > Atencion.ID_MAXIMO) {
+                    throw new PersistenciaException("Se alcanzó el máximo de códigos de atención (ODO-9999).");
+                }
+                conexion.commit();
+                atencion.setId(idGenerado);
+            } catch (SQLException | PersistenciaException e) {
+                conexion.rollback();
+                throw e;
             }
         } catch (SQLException e) {
             throw new PersistenciaException("No fue posible registrar la atención. "
-                    + "Verifica que el código no esté repetido y que el paciente exista.", e);
+                    + "Verifica que el paciente exista.", e);
         }
     }
 
     @Override
-    public void actualizar(Atencion atencion) throws PersistenciaException {
+    public void actualizar(int idOriginal, Atencion atencion) throws PersistenciaException {
         try (Connection conexion = ConexionBD.getConnection()) {
-            validarCapacidad(conexion, atencion, true);
+            if (atencion.getId() != idOriginal && existeId(conexion, atencion.getId())) {
+                throw new PersistenciaException("Ya existe una atención con el código "
+                        + atencion.getCodigo() + ". Elige otro código.");
+            }
+            validarCapacidad(conexion, atencion, idOriginal);
             try (PreparedStatement ps = conexion.prepareStatement(SQL_UPDATE)) {
                 asignarParametros(ps, atencion);
-                ps.setString(11, atencion.getCodigo());
-                ps.executeUpdate();
+                ps.setInt(10, atencion.getId());
+                ps.setInt(11, idOriginal);
+                if (ps.executeUpdate() == 0) {
+                    throw new PersistenciaException("La atención " + Atencion.formatearCodigo(idOriginal)
+                            + " ya no existe. Actualiza la tabla.");
+                }
             }
+        } catch (SQLIntegrityConstraintViolationException e) {
+            throw new PersistenciaException("Ya existe una atención con el código "
+                    + atencion.getCodigo() + ". Elige otro código.", e);
         } catch (SQLException e) {
             throw new PersistenciaException("No fue posible actualizar la atención.", e);
         }
     }
 
     @Override
-    public void eliminar(String codigo) throws PersistenciaException {
+    public void eliminar(int id) throws PersistenciaException {
         try (Connection conexion = ConexionBD.getConnection();
              PreparedStatement ps = conexion.prepareStatement(SQL_DELETE)) {
-            ps.setString(1, codigo);
+            ps.setInt(1, id);
             ps.executeUpdate();
         } catch (SQLException e) {
             throw new PersistenciaException("No fue posible eliminar la atención.", e);
@@ -174,7 +206,7 @@ public class AtencionJdbcDAO implements AtencionDAO {
 
         if (rs.getInt("id_tipo") == TIPO_LIMPIEZA) {
             return new LimpiezaProfilaxis(
-                    rs.getString("codigo"),
+                    rs.getInt("id_atencion"),
                     paciente,
                     rs.getDate("fecha_atencion").toLocalDate(),
                     rs.getString("profesional"),
@@ -183,7 +215,7 @@ public class AtencionJdbcDAO implements AtencionDAO {
                     rs.getBoolean("aplica_fluor"));
         }
         return new EndodonciaRestauracion(
-                rs.getString("codigo"),
+                rs.getInt("id_atencion"),
                 paciente,
                 rs.getDate("fecha_atencion").toLocalDate(),
                 rs.getString("profesional"),
@@ -193,30 +225,45 @@ public class AtencionJdbcDAO implements AtencionDAO {
     }
 
     /**
-     * Asigna los parámetros 1 a 10, comunes a INSERT y UPDATE.
+     * Asigna los parámetros 1 a 9, comunes a INSERT y UPDATE. El id no se
+     * incluye: en INSERT lo genera la base de datos y en UPDATE se asigna aparte.
      * Las columnas de la otra subclase se envían como NULL explícito.
      */
     private void asignarParametros(PreparedStatement ps, Atencion atencion) throws SQLException {
-        ps.setString(1, atencion.getCodigo());
-        ps.setString(2, atencion.getPaciente().getRut());
-        ps.setDate(4, java.sql.Date.valueOf(atencion.getFechaAtencion()));
-        ps.setString(5, atencion.getProfesional());
-        ps.setInt(6, obtenerIdEstado(atencion.getEstado()));
+        ps.setString(1, atencion.getPaciente().getRut());
+        ps.setDate(3, java.sql.Date.valueOf(atencion.getFechaAtencion()));
+        ps.setString(4, atencion.getProfesional());
+        ps.setInt(5, obtenerIdEstado(atencion.getEstado()));
 
         if (atencion instanceof LimpiezaProfilaxis limpieza) {
-            ps.setInt(3, TIPO_LIMPIEZA);
-            ps.setInt(7, limpieza.getCantidadCuadrantes());
-            ps.setBoolean(8, limpieza.isAplicaFluor());
-            ps.setNull(9, Types.INTEGER);
-            ps.setNull(10, Types.BOOLEAN);
+            ps.setInt(2, TIPO_LIMPIEZA);
+            ps.setInt(6, limpieza.getCantidadCuadrantes());
+            ps.setBoolean(7, limpieza.isAplicaFluor());
+            ps.setNull(8, Types.INTEGER);
+            ps.setNull(9, Types.BOOLEAN);
         } else {
             EndodonciaRestauracion endodoncia = (EndodonciaRestauracion) atencion;
-            ps.setInt(3, TIPO_ENDODONCIA);
-            ps.setNull(7, Types.INTEGER);
-            ps.setNull(8, Types.BOOLEAN);
-            ps.setInt(9, endodoncia.getCantidadConductos());
-            ps.setBoolean(10, endodoncia.isRequiereRadiografia());
+            ps.setInt(2, TIPO_ENDODONCIA);
+            ps.setNull(6, Types.INTEGER);
+            ps.setNull(7, Types.BOOLEAN);
+            ps.setInt(8, endodoncia.getCantidadConductos());
+            ps.setBoolean(9, endodoncia.isRequiereRadiografia());
         }
+    }
+
+    /** Lee el id AUTO_INCREMENT que la base de datos asignó en el último INSERT. */
+    private int leerIdGenerado(PreparedStatement ps) throws SQLException {
+        try (ResultSet claves = ps.getGeneratedKeys()) {
+            if (claves.next()) {
+                return claves.getInt(1);
+            }
+        }
+        throw new SQLException("La base de datos no devolvió el id generado de la atención.");
+    }
+
+    /** @return true si ya existe una atención con el id indicado. */
+    private boolean existeId(Connection conexion, int id) throws SQLException {
+        return contar(conexion, SQL_EXISTE_ID, id) > 0;
     }
 
     /**
@@ -247,14 +294,18 @@ public class AtencionJdbcDAO implements AtencionDAO {
      *   <li>máximo 4 atenciones por paciente;</li>
      *   <li>máximo 12 limpiezas y 8 endodoncias no cerradas en total.</li>
      * </ul>
-     * En una actualización se excluye la propia atención del conteo para no
-     * contarla dos veces.
+     * En una actualización se excluye la propia atención del conteo (por su id
+     * original, que puede ser distinto del nuevo) para no contarla dos veces.
+     *
+     * @param idExcluido id original de la atención que se actualiza, o
+     *                   {@link Atencion#ID_SIN_ASIGNAR} al insertar.
      */
-    private void validarCapacidad(Connection conexion, Atencion atencion, boolean actualizando)
+    private void validarCapacidad(Connection conexion, Atencion atencion, int idExcluido)
             throws SQLException, PersistenciaException {
-        String sqlPaciente = SQL_CONTAR_PACIENTE + (actualizando ? " AND codigo <> ?" : "");
+        boolean actualizando = idExcluido != Atencion.ID_SIN_ASIGNAR;
+        String sqlPaciente = SQL_CONTAR_PACIENTE + (actualizando ? " AND id_atencion <> ?" : "");
         int atencionesDelPaciente = actualizando
-                ? contar(conexion, sqlPaciente, atencion.getPaciente().getRut(), atencion.getCodigo())
+                ? contar(conexion, sqlPaciente, atencion.getPaciente().getRut(), idExcluido)
                 : contar(conexion, sqlPaciente, atencion.getPaciente().getRut());
 
         if (atencionesDelPaciente >= MAX_ATENCIONES_POR_PACIENTE) {
@@ -279,9 +330,9 @@ public class AtencionJdbcDAO implements AtencionDAO {
             throw new PersistenciaException("El tipo de atención no está reconocido.");
         }
 
-        String sqlTipo = SQL_CONTAR_TIPO_NO_CERRADAS + (actualizando ? " AND codigo <> ?" : "");
+        String sqlTipo = SQL_CONTAR_TIPO_NO_CERRADAS + (actualizando ? " AND id_atencion <> ?" : "");
         int abiertasDelTipo = actualizando
-                ? contar(conexion, sqlTipo, idTipo, ID_ESTADO_CERRADA, atencion.getCodigo())
+                ? contar(conexion, sqlTipo, idTipo, ID_ESTADO_CERRADA, idExcluido)
                 : contar(conexion, sqlTipo, idTipo, ID_ESTADO_CERRADA);
 
         if (abiertasDelTipo >= maximo) {

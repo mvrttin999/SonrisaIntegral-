@@ -22,9 +22,13 @@ con herencia: una clase abstracta `Atencion` y dos subclases, `LimpiezaProfilaxi
 El paciente nuevo se agrega desde la barra inferior. Al registrarlo, queda disponible
 inmediatamente en el ComboBox de pacientes.
 
-Al elegir el tipo de atención, el formulario **habilita solo los campos de ese tipo**. Al editar,
-el **código** y el **tipo** quedan bloqueados: el código es el identificador único y un objeto no
-cambia de clase.
+Al elegir el tipo de atención, el formulario **habilita solo los campos de ese tipo**.
+
+El **código** es **autoincremental**: al registrar, el campo permanece deshabilitado y la base de
+datos asigna el siguiente número (`id_atencion AUTO_INCREMENT`), que se muestra como `ODO-` + cuatro
+dígitos. El campo solo se habilita al pulsar **Editar**, que es el único momento en que el código
+puede modificarse (se valida el formato y que no pertenezca a otra atención). Al editar, el
+**tipo** queda bloqueado porque un objeto no cambia de clase.
 
 ### Reglas de cálculo
 
@@ -46,7 +50,7 @@ que implementan ambos tipos de atención.
 | C2 | Costo estimado con la regla de cada tipo | `calcularCostoEstimado()`, `calcularCostoBase()`, `calcularRecargoClinico()` |
 | C3 | Interfaz `Arancelable` con `calcularRecargoClinico()` | `model/Arancelable.java` |
 | C4 | Paciente con RUT, nombre y teléfono de 9 dígitos; relación 1:N | `Paciente`, tabla `paciente`, FK `rut_paciente` |
-| C5 | Código único `ODO-` + cuatro dígitos | `Atencion.setCodigo()`, `CHECK` en MySQL |
+| C5 | Código único `ODO-` + cuatro dígitos, generado por `AUTO_INCREMENT` | `Atencion.setId()`, `Atencion.leerCodigo()`, PK `id_atencion` |
 | C6 | Estados en orden: Agendada, En atención, Alta clínica, Cerrada | `Atencion.ESTADOS` y tabla `estado_atencion` |
 | R2 | Máximo 4 atenciones por paciente | `AtencionJdbcDAO.validarCapacidad()` |
 | R3 | Máximo 12 limpiezas y 8 endodoncias no cerradas | `AtencionJdbcDAO.validarCapacidad()` |
@@ -103,14 +107,16 @@ La tabla `atencion` usa **single table inheritance**, igual que `pelicula` en Ci
 
 | Columnas | Clase |
 |---|---|
-| `codigo`, `rut_paciente`, `fecha_atencion`, `profesional`, `id_estado` | `Atencion` (comunes) |
+| `id_atencion`, `rut_paciente`, `fecha_atencion`, `profesional`, `id_estado` | `Atencion` (comunes) |
 | `cuadrantes`, `aplica_fluor` | `LimpiezaProfilaxis` (NULL en Endodoncia) |
 | `conductos`, `radiografia_periapical` | `EndodonciaRestauracion` (NULL en Limpieza) |
 | `id_tipo` | Discriminador: define qué subclase crear al leer |
 
 Restricciones importantes:
 
-- `codigo` es la PK y se valida con `^ODO-[0-9]{4}$`.
+- `id_atencion` es la PK `AUTO_INCREMENT`; la aplicación lo muestra como `ODO-` + cuatro dígitos
+  y valida en Java que esté entre 1 y 9999 (MariaDB/MySQL no admiten `CHECK` sobre columnas
+  autoincrementales).
 - `rut_paciente` es FK hacia `paciente`.
 - `id_tipo` e `id_estado` son FK hacia sus catálogos.
 - `CHECK` impide cuadrantes fuera de 1–4 y conductos fuera de 1–6.

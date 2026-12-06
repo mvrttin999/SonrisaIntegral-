@@ -36,20 +36,27 @@ public interface AtencionDAO {
     void insertarPaciente(Paciente paciente) throws PersistenciaException;
 
     /**
-     * Guarda una atención nueva. Antes de insertar valida las reglas de capacidad:
+     * Guarda una atención nueva. El id no se envía: lo genera la base de datos
+     * (AUTO_INCREMENT) y se asigna a la atención recibida, para que quien llama
+     * conozca su código. Antes de insertar valida las reglas de capacidad:
      * máximo 4 atenciones por paciente y máximo 12 limpiezas o 8 endodoncias
      * no cerradas.
      */
     void insertar(Atencion atencion) throws PersistenciaException;
 
     /**
-     * Modifica todos los datos de la atención que tiene el mismo código.
+     * Modifica todos los datos de la atención identificada por {@code idOriginal},
+     * incluido su id: si {@code atencion.getId()} es distinto de {@code idOriginal},
+     * la atención cambia de código. El nuevo id no puede pertenecer a otra atención.
      * Vuelve a validar las reglas de capacidad.
+     *
+     * @param idOriginal id que tenía la atención antes de editarla.
+     * @param atencion   datos nuevos de la atención, con el id final.
      */
-    void actualizar(Atencion atencion) throws PersistenciaException;
+    void actualizar(int idOriginal, Atencion atencion) throws PersistenciaException;
 
     /**
-     * Elimina la atención con el código indicado.
+     * Elimina la atención con el id indicado.
      */
-    void eliminar(String codigo) throws PersistenciaException;
+    void eliminar(int id) throws PersistenciaException;
 }
