@@ -132,21 +132,21 @@ INSERT INTO paciente (rut, nombres, apellido_paterno, apellido_materno, telefono
 -- ---------------------------------------------------------------------
 INSERT INTO atencion (id_atencion, rut_paciente, id_tipo, fecha_atencion, profesional,
                       id_estado, cuadrantes, aplica_fluor, conductos, radiografia_periapical)
-    VALUES (1024, '12345678-9', 1, '2026-11-10', 'Dra. Camila Rojas',
+    VALUES (5197, '12345678-9', 1, '2026-11-10', 'Dra. Camila Rojas',
             3, 3, TRUE, NULL, NULL);
 INSERT INTO atencion (id_atencion, rut_paciente, id_tipo, fecha_atencion, profesional,
                       id_estado, cuadrantes, aplica_fluor, conductos, radiografia_periapical)
-    VALUES (2058, '9876543-K', 2, '2026-11-12', 'Dr. Felipe Herrera',
+    VALUES (5198, '9876543-K', 2, '2026-11-12', 'Dr. Felipe Herrera',
             2, NULL, NULL, 2, TRUE);
 INSERT INTO atencion (id_atencion, rut_paciente, id_tipo, fecha_atencion, profesional,
                       id_estado, cuadrantes, aplica_fluor, conductos, radiografia_periapical)
-    VALUES (3071, '15678901-2', 1, '2026-12-01', 'Dra. Camila Rojas',
+    VALUES (5199, '15678901-2', 1, '2026-12-01', 'Dra. Camila Rojas',
             1, 1, FALSE, NULL, NULL);
 INSERT INTO atencion (id_atencion, rut_paciente, id_tipo, fecha_atencion, profesional,
                       id_estado, cuadrantes, aplica_fluor, conductos, radiografia_periapical)
-    VALUES (4102, '13456789-0', 2, '2026-10-05', 'Dr. Felipe Herrera',
+    VALUES (5200, '13456789-0', 2, '2026-10-05', 'Dr. Felipe Herrera',
             4, NULL, NULL, 4, FALSE);
 INSERT INTO atencion (id_atencion, rut_paciente, id_tipo, fecha_atencion, profesional,
                       id_estado, cuadrantes, aplica_fluor, conductos, radiografia_periapical)
-    VALUES (5199, '10234567-8', 1, '2026-11-20', 'Dra. Paula Méndez',
+    VALUES (5201, '10234567-8', 1, '2026-11-20', 'Dra. Paula Méndez',
             3, 2, FALSE, NULL, NULL);
